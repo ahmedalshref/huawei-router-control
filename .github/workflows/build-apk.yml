@@ -1,1 +1,50 @@
 
+
+name: Build Huawei Router APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract Android project
+        run: |
+          mkdir -p source
+          for f in *.zip; do
+            if unzip -Z1 "$f" | grep -Eq '(^|/)gradlew$'; then
+              unzip -q "$f" -d source
+              break
+            fi
+          done
+          WRAPPER=$(find source -name gradlew -type f | head -1)
+          test -n "$WRAPPER"
+          echo "PROJECT_DIR=$(dirname "$WRAPPER")" >> "$GITHUB_ENV"
+          chmod +x "$WRAPPER"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Build APK
+        run: ./gradlew assembleDebug --stacktrace
+        working-directory: ${{ env.PROJECT_DIR }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Huawei-Router-APK
+          path: ${{ env.PROJECT_DIR }}/**/build/outputs/apk/**/*.apk
+          if-no-files-found: error
